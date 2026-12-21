@@ -1,17 +1,22 @@
 plugins {
   alias(libs.plugins.com.android.application)
   alias(libs.plugins.org.jetbrains.kotlin.android)
+  alias(libs.plugins.org.jetbrains.kotlin.plugin.compose)
   alias(libs.plugins.roborazzi.plugin)
+}
+
+kotlin {
+  jvmToolchain(21)
 }
 
 android {
   namespace = "com.github.takahirom.roborazzi.compare.on.github.comment"
-  compileSdk = 33
+  compileSdk = 36
 
   defaultConfig {
     applicationId = "com.github.takahirom.roborazzi.compare.on.github.comment"
-    minSdk = 21
-    targetSdk = 33
+    minSdk = 23
+    targetSdk = 36
     versionCode = 1
     versionName = "1.0"
 
@@ -28,17 +33,11 @@ android {
     }
   }
   compileOptions {
-    sourceCompatibility = JavaVersion.VERSION_1_8
-    targetCompatibility = JavaVersion.VERSION_1_8
-  }
-  kotlinOptions {
-    jvmTarget = "1.8"
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
   }
   buildFeatures {
     compose = true
-  }
-  composeOptions {
-    kotlinCompilerExtensionVersion = "1.3.2"
   }
   packaging {
     resources {
