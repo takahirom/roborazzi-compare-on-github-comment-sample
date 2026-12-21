@@ -8,11 +8,12 @@ on:
       - completed
 
 concurrency:
-  # One run at a time per PR branch. Runs are queued, not cancelled, because
-  # a run for an older commit stops by itself: its head SHA no longer matches
-  # the PR, while cancelling could drop the run for the newest commit.
+  # One run at a time per PR branch. Every run is queued, not cancelled or
+  # replaced, because a run for an older commit stops by itself: its head SHA
+  # no longer matches the PR. Dropping a run could drop the newest commit's.
   group: ${{ github.workflow }}-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
+  queue: max
 
 permissions: { }
 
@@ -185,20 +186,40 @@ jobs:
           SHA: ${{ steps.push-screenshot-diff.outputs.sha }}
         run: |
           set -euo pipefail
-          delimiter="$(openssl rand -hex 8)"
+          body="$RUNNER_TEMP/report_body"
+          rows="$RUNNER_TEMP/report_rows"
+          refs="$RUNNER_TEMP/report_refs"
+          : > "$rows"
+          : > "$refs"
+          # Only validated names reach this point. Links use the commit SHA
+          # so that a later push cannot change what an old comment shows.
+          # Each URL is written once, as a reference-style link definition,
+          # to keep the comment short.
+          n=0
+          while IFS= read -r file; do
+            n=$((n + 1))
+            # Insert a line break every 20 characters of the file name
+            fileName=$(basename -- "$file" | sed -r 's/(.{20})/\1<br>/g')
+            echo "| [$fileName][$n] | ![][$n] |" >> "$rows"
+            echo "[$n]: $SERVER_URL/$REPOSITORY/blob/$SHA/$file?raw=true" >> "$refs"
+          done < "$RUNNER_TEMP/valid_files"
           {
-            echo "reports<<${delimiter}"
             echo "Snapshot diff report"
             echo "| File name | Image |"
             echo "|-------|-------|"
-            # Only validated names reach this point. Links use the commit SHA
-            # so that a later push cannot change what an old comment shows.
-            while IFS= read -r file; do
-              # Insert a line break every 20 characters of the file name
-              fileName=$(basename -- "$file" | sed -r 's/(.{20})/\1<br>/g')
-              url="$SERVER_URL/$REPOSITORY/blob/$SHA/$file"
-              echo "| [$fileName]($url) | ![]($url?raw=true) |"
-            done < "$RUNNER_TEMP/valid_files"
+            cat "$rows"
+            echo ""
+            cat "$refs"
+          } > "$body"
+          # GitHub rejects comment bodies over 65536 characters
+          if [ "$(wc -c < "$body")" -gt 65000 ]; then
+            echo "The report is too long for a comment" >&2
+            exit 1
+          fi
+          delimiter="$(openssl rand -hex 8)"
+          {
+            echo "reports<<${delimiter}"
+            cat "$body"
             echo "${delimiter}"
           } >> "$GITHUB_OUTPUT"
 
