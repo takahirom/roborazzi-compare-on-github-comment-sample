@@ -9,3 +9,5 @@ updates:
     schedule:
       interval: monthly
       day: wednesday
+    cooldown:
+      default-days: 7
