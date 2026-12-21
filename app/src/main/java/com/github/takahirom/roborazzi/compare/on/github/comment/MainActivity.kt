@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun Greeting(name: String, modifier: Modifier = Modifier) {
   Text(
-    text = "Hello $name!",
+    text = "Hi $name, this is a demo!",
     style = MaterialTheme.typography.displayLarge,
     modifier = modifier
       .wrapContentHeight()
