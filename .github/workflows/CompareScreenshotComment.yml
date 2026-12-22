@@ -1,7 +1,7 @@
 name: Screenshot compare comment
 
 on:
-  workflow_run: # zizmor: ignore[dangerous-triggers] runs only for PRs from this repository
+  workflow_run: # zizmor: ignore[dangerous-triggers] runs no code from the PR and uses only validated images from it
     workflows:
       - CompareScreenshot
     types:
@@ -21,7 +21,6 @@ jobs:
   Comment-CompareScreenshot:
     if: >
       github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.conclusion == 'success'
 
     timeout-minutes: 10
