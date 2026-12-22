@@ -219,17 +219,23 @@ jobs:
                       # headers are not trusted
                       chunks = []
                       read = 0
+                      requested = 0
                       corrupt = False
                       try:
                           with archive.open(info) as entry:
                               while read <= max_file_bytes:
-                                  chunk = entry.read(min(65536, max_file_bytes + 1 - read))
+                                  requested = min(65536, max_file_bytes + 1 - read)
+                                  chunk = entry.read(requested)
+                                  requested = 0
                                   if not chunk:
                                       break
                                   chunks.append(chunk)
                                   read += len(chunk)
                       except Exception:  # Any entry zipfile cannot read
                           corrupt = True
+                          # A read that failed may still have decompressed up to
+                          # the size it asked for
+                          read += requested
                       total_bytes += read
                       if total_bytes > max_total_bytes:
                           # Stop: no image from this artifact is pushed or reported
