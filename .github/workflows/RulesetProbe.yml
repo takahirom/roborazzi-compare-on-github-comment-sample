@@ -1,0 +1,84 @@
+name: RulesetProbe
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Try writes with the Actions token
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git init -q -b main probe && cd probe
+          git config user.name probe && git config user.email probe@example.com
+          git config "http.$SERVER_URL/.extraheader" "$auth"
+          url="$SERVER_URL/$REPOSITORY.git"
+          main_sha="$(git ls-remote "$url" refs/heads/main | cut -f1)"
+          target_sha="$(git ls-remote "$url" refs/heads/ruleset-probe-target | cut -f1)"
+          if [ -z "$main_sha" ] || [ "$target_sha" != "$main_sha" ]; then
+            echo "ruleset-probe-target must exist at main ($main_sha), found '$target_sha'" >&2
+            exit 1
+          fi
+          git fetch -q --depth=2 "$url" "$main_sha"
+          # A child of main with main's files, so that a wrongly allowed push
+          # to main only adds a commit that changes nothing
+          child="$(git commit-tree -p "$main_sha" -m probe "$main_sha^{tree}")"
+          # A sibling of child, so that pushing it over child is a real force-update
+          sibling="$(git commit-tree -p "$main_sha" -m probe-sibling "$main_sha^{tree}")"
+          # An ancestor of the target, so that pushing it is a real force-update
+          # with no new objects
+          parent="$(git rev-parse "$main_sha^")"
+          [ "$(git rev-parse "$child^")" = "$main_sha" ]
+          set +e
+          fail=0
+          check() { # expect, got, description, error file
+            printf '%-8s expected %-8s %s\n' "$2" "$1" "$3"
+            sed 's/^/    /' "$4" | head -20
+            if [ "$2" != "$1" ]; then
+              fail=1
+            elif [ "$2" = denied ] && ! grep -qi 'rule violation\|GH013' "$4"; then
+              echo "    FAIL: denied, but not by a ruleset"
+              fail=1
+            fi
+          }
+          push() { # expect, description, refspec...
+            local expect="$1" desc="$2" got; shift 2
+            if git push "$url" "$@" > err 2>&1; then got=allowed; else got=denied; fi
+            check "$expect" "$got" "$desc" err
+          }
+          api() { # expect, description, gh api arguments...
+            local expect="$1" desc="$2" got; shift 2
+            if gh api -i "$@" > out 2>&1; then got=allowed; else got=denied; fi
+            # The status line and the end of the body, without the headers
+            { head -1 out; tail -c 400 out; echo; } > err
+            check "$expect" "$got" "$desc" err
+          }
+          push allowed "create companion_pr999999" "$child:refs/heads/companion_pr999999"
+          push allowed "force-update companion_pr999999" -f "$sibling:refs/heads/companion_pr999999"
+          api  allowed "contents API write to companion_pr999999" -X PUT "repos/$REPOSITORY/contents/ruleset-probe.txt" \
+            -f message=probe -f content=cHJvYmUK -f branch=companion_pr999999
+          push allowed "delete companion_pr999999" :refs/heads/companion_pr999999
+          push denied  "create other branch" "$child:refs/heads/ruleset-probe-other"
+          push denied  "create legacy-style companion branch" "$child:refs/heads/companion_legacy-probe"
+          push denied  "fast-forward main" "$child:refs/heads/main"
+          push denied  "fast-forward an existing non-companion branch" "$child:refs/heads/ruleset-probe-target"
+          push denied  "force-update an existing non-companion branch" -f "$parent:refs/heads/ruleset-probe-target"
+          push denied  "delete an existing non-companion branch" :refs/heads/ruleset-probe-target
+          push denied  "create tag" "$child:refs/tags/ruleset-probe"
+          api  denied  "contents API write to main" -X PUT "repos/$REPOSITORY/contents/ruleset-probe.txt" \
+            -f message=probe -f content=cHJvYmUK -f branch=main
+          api  denied  "release with a new tag" -X POST "repos/$REPOSITORY/releases" \
+            -f tag_name=ruleset-probe-release -f target_commitish="$main_sha"
+          exit "$fail"
