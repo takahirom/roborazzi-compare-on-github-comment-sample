@@ -14,7 +14,7 @@ jobs:
       - name: Create test files
         shell: python3 -I {0}
         env:
-          TEST_CASE: one-invalid
+          TEST_CASE: no-diff
         run: |
           import os
           import struct
