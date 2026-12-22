@@ -37,7 +37,7 @@ jobs:
       # Limits on what is taken from the artifact
       MAX_FILES: 100
       MAX_FILE_BYTES: 5242880
-      MAX_PATH_LENGTH: 200
+      MAX_PATH_LENGTH: 300
       # Byte-wise character ranges in the name checks
       LC_ALL: C
 
@@ -99,6 +99,9 @@ jobs:
           mkdir -p "$COMPANION_DIR"
           : > "$RUNNER_TEMP/valid_files"
           : > "$RUNNER_TEMP/compare_files"
+          # Allowed characters in a path. Kept in a variable so that the
+          # space needs no escaping inside [[ =~ ]].
+          name_pattern='^[a-zA-Z0-9_./ -]+$'
           valid_count=0
           invalid_count=0
           cd "$ARTIFACT_DIR"
@@ -110,7 +113,7 @@ jobs:
             file="${file#./}"
             reason=""
             # No part of the path may start with a dot (no .git, no ..)
-            if ! [[ "$file" =~ ^[a-zA-Z0-9_./-]+$ ]] || [[ "/$file" == */.* ]] ||
+            if ! [[ "$file" =~ $name_pattern ]] || [[ "/$file" == */.* ]] ||
               [ "${#file}" -gt "$MAX_PATH_LENGTH" ]; then
               reason="name"
             elif [[ "/$file" != */roborazzi/* ]]; then
@@ -122,12 +125,14 @@ jobs:
             elif [ "$valid_count" -ge "$MAX_FILES" ]; then
               reason="count"
             else
-              # The content must match the extension
+              # The content must be a PNG, GIF or WebP image. It need not
+              # match the extension: Roborazzi can save a WebP image in a
+              # .png file.
               magic="$(od -An -tx1 -N12 -- "$file" | tr -d ' \n')"
-              case "${file##*.}:$magic" in
-                png:89504e470d0a1a0a*) ;;
-                gif:474946383761*|gif:474946383961*) ;;
-                webp:52494646????????57454250) ;;
+              case "$magic" in
+                89504e470d0a1a0a*) ;;
+                474946383761*|474946383961*) ;;
+                52494646????????57454250) ;;
                 *) reason="content" ;;
               esac
             fi
@@ -201,7 +206,8 @@ jobs:
             # Insert a line break every 20 characters of the file name
             fileName=$(basename -- "$file" | sed -r 's/(.{20})/\1<br>/g')
             echo "| [$fileName][$n] | ![][$n] |" >> "$rows"
-            echo "[$n]: $SERVER_URL/$REPOSITORY/blob/$SHA/$file?raw=true" >> "$refs"
+            # Spaces are the only allowed character that a URL cannot hold
+            echo "[$n]: $SERVER_URL/$REPOSITORY/blob/$SHA/${file// /%20}?raw=true" >> "$refs"
           done < "$RUNNER_TEMP/valid_files"
           {
             echo "Snapshot diff report"
@@ -249,7 +255,7 @@ jobs:
             # File names are not included in the comment; they are listed in the job log
             echo "$INVALID_FILES_COUNT screenshot file(s) were skipped. See the [workflow run log]($RUN_URL) for the file names and reasons. Names are percent-encoded there (for example, a space is shown as %20)."
             echo ""
-            echo "Files must be PNG, GIF or WebP images of at most $MAX_FILE_BYTES bytes in a \`roborazzi\` folder, at most $MAX_FILES files, with names that use only \`a-z\`, \`A-Z\`, \`0-9\`, \`.\`, \`/\`, \`_\`, and \`-\`."
+            echo "Files must be PNG, GIF or WebP images named \`*_compare.png\`, \`*_compare.gif\` or \`*_compare.webp\`, of at most $MAX_FILE_BYTES bytes, in a \`roborazzi\` folder, at most $MAX_FILES files, with paths of at most $MAX_PATH_LENGTH characters that use only \`a-z\`, \`A-Z\`, \`0-9\`, \`.\`, \`/\`, \`_\`, \`-\` and spaces."
             echo "${delimiter}"
           } >> "$GITHUB_OUTPUT"
 
