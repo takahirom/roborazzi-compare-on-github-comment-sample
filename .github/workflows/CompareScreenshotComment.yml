@@ -396,7 +396,7 @@ jobs:
           body-includes: Invalid Screenshot Files Detected
 
       - name: Add or update invalid files comment
-        uses: peter-evans/create-or-update-comment@23ff15729ef2fc348714a3bb66d2f655ca9066f2 # v3
+        uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
         if: ${{ !cancelled() && steps.generate-invalid-files-warning.outcome == 'success' && steps.fc-invalid.outcome == 'success' }}
         with:
           comment-id: ${{ steps.fc-invalid.outputs.comment-id }}
@@ -433,7 +433,7 @@ jobs:
           body-includes: Snapshot diff report
 
       - name: Add or update comment on PR
-        uses: peter-evans/create-or-update-comment@23ff15729ef2fc348714a3bb66d2f655ca9066f2 # v3
+        uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
         if: ${{ !cancelled() && steps.generate-diff-reports.outcome == 'success' && steps.fc.outcome == 'success' }}
         with:
           comment-id: ${{ steps.fc.outputs.comment-id }}
