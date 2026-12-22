@@ -115,7 +115,7 @@ jobs:
               reason="name"
             elif [[ "/$file" != */roborazzi/* ]]; then
               reason="folder"
-            elif ! [[ "$file" =~ \.(png|gif|webp)$ ]]; then
+            elif ! [[ "$file" =~ _compare\.(png|gif|webp)$ ]]; then
               reason="extension"
             elif [ "$(stat -c %s -- "$file")" -gt "$MAX_FILE_BYTES" ]; then
               reason="size"
@@ -211,10 +211,15 @@ jobs:
             echo ""
             cat "$refs"
           } > "$body"
-          # GitHub rejects comment bodies over 65536 characters
+          # GitHub rejects comment bodies over 65536 characters. Replace
+          # the table with a link, so that the comment still moves to this
+          # commit and does not keep showing an older report.
           if [ "$(wc -c < "$body")" -gt 65000 ]; then
             echo "The report is too long for a comment" >&2
-            exit 1
+            {
+              echo "Snapshot diff report"
+              echo "The report is too long for a comment. The $n images are in $SERVER_URL/$REPOSITORY/tree/$SHA"
+            } > "$body"
           fi
           delimiter="$(openssl rand -hex 8)"
           {
